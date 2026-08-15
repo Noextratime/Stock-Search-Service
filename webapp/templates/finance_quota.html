@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}일일 심층분석 한도 초과{% endblock %}
+{% block content %}
+<div class="max-w-3xl mx-auto space-y-4">
+  <div class="bg-slate-800 rounded-xl p-5">
+    <h2 class="text-lg font-semibold text-slate-100 mb-2">
+      '{{ query }}' — 오늘의 심층분석 한도를 모두 사용했습니다
+    </h2>
+    <p class="text-sm text-slate-400 leading-relaxed">
+      심층 분석(AI가 웹을 직접 조사하는 경로)은 DART·EDGAR 무료 API로 해결되지 않는
+      종목에 한해 실행되며, 1건당 약 $1.1·5~8분이 듭니다. 무분별한 반복 실행으로
+      비용이 통제 불가능해지는 것을 막기 위해 사용자별 일일 한도를 두고 있습니다
+      (최근 24시간 기준으로 계산되며, 자정에 초기화되지 않습니다).
+    </p>
+  </div>
+
+  <div class="bg-slate-800 rounded-xl p-5">
+    <h3 class="text-sm font-semibold text-slate-300 mb-3">사용 현황</h3>
+    <div class="flex items-center gap-6 text-sm">
+      <div>
+        <span class="text-slate-500">오늘 사용</span>
+        <div class="text-2xl font-bold text-slate-100">{{ used }} / {{ quota }}</div>
+      </div>
+      <div>
+        <span class="text-slate-500">다시 가능해지는 시각</span>
+        <div class="text-slate-200">
+          {% if reset_at %}{{ reset_at | kst }} (KST) 이후{% else %}잠시 후 다시 시도해주세요{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bg-slate-800 rounded-xl p-5 text-sm text-slate-400">
+    한도를 더 늘려야 한다면 관리자에게 문의해주세요. DART/EDGAR로 무료 조회가
+    가능한 다른 종목은 이 한도와 무관하게 계속 이용하실 수 있습니다.
+  </div>
+
+  <a href="/finance" class="inline-block bg-indigo-600 hover:bg-indigo-500 transition rounded px-5 py-2 text-sm font-medium">
+    재무분석으로 돌아가기
+  </a>
+</div>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}잠시만요 - Hermes Web UI{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto mt-16 text-center space-y-4">
+  <div class="text-4xl">⏳</div>
+  <h1 class="text-xl font-semibold">요청이 너무 많습니다</h1>
+  <p class="text-slate-400 text-sm">
+    짧은 시간에 분석 요청이 많아 잠시 제한됐습니다.<br>
+    잠시 후 다시 시도해주세요.
+  </p>
+  {% if detail %}
+  <p class="text-slate-600 text-xs">{{ detail }}</p>
+  {% endif %}
+  <a href="/finance" class="inline-block bg-indigo-600 hover:bg-indigo-500 transition rounded px-5 py-2 text-sm font-medium mt-2">
+    재무분석으로 돌아가기
+  </a>
+</div>
+{% endblock %}

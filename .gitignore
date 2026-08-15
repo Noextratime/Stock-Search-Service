@@ -1,0 +1,32 @@
+# Secrets — real per-deployment env files must never be committed.
+# *.env.example files ARE meant to be committed (see deploy/env/), so they're
+# explicitly re-allowed below.
+.env
+*.env
+!*.env.example
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Logs
+*.log
+
+# Generated Excel exports (per-user, regenerated on each analysis request)
+static/xlsx/
+
+# Regenerable cache/index files — these are auto-downloaded or auto-built from
+# DART/SEC/KRX on first run (or on the worker's periodic refresh) and are
+# specific to whatever machine/timestamp produced them, so they don't belong
+# in version control:
+#   corpcode.xml       DART corp-code master list (DART OpenAPI, corpCode.xml)
+#   listed_corps.json  KR listed-company index built from corpcode.xml + KIND
+#   kind_listed.json   KRX KIND listed-company snapshot
+#   us_listed.json     US listed-company index (SEC company_tickers_exchange.json)
+#   sec_tickers.json   SEC ticker -> CIK lookup cache
+corpcode.xml
+listed_corps.json
+us_listed.json
+sec_tickers.json
+kind_listed.json

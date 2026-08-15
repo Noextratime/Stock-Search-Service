@@ -1,0 +1,8 @@
+# Force LF line endings for everything, regardless of the committer's OS
+# line-ending settings (core.autocrlf, etc.). This repo ships shell scripts
+# (worker/*.sh) and systemd unit files (deploy/systemd/*.service) that are
+# meant to run on Linux; a CRLF line ending in a shebang or a systemd
+# directive silently breaks the script/unit (e.g. "/bin/bash^M: bad
+# interpreter"), so CRLF must never be allowed to enter the repo even if a
+# contributor's local git config would otherwise convert it on checkout.
+* text=auto eol=lf

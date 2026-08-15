@@ -1,0 +1,18 @@
+[Unit]
+Description=Hermes Web UI - Finance Analysis Worker
+After=network.target postgresql@17-main.service
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/webui_finance
+Environment=PYTHONUNBUFFERED=1
+Environment=HOME=/home/ubuntu
+ExecStart=/opt/webui/venv/bin/python /home/ubuntu/webui_finance/finance_worker.py
+Restart=always
+RestartSec=5
+MemoryMax=1200M
+
+[Install]
+WantedBy=multi-user.target

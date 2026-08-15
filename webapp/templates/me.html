@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}내 정보 - Hermes Web UI{% endblock %}
+{% block content %}
+<div class="max-w-2xl mx-auto space-y-6">
+  <h1 class="text-2xl font-bold">내 정보</h1>
+
+  <section class="bg-slate-800 rounded-xl p-6 space-y-3">
+    <h2 class="text-lg font-semibold text-slate-300">계정</h2>
+    <dl class="grid grid-cols-3 gap-y-2 text-sm">
+      <dt class="text-slate-500">아이디</dt><dd class="col-span-2">{{ user.username }}</dd>
+      <dt class="text-slate-500">표시 이름</dt><dd class="col-span-2">{{ user.display_name or "—" }}</dd>
+      <dt class="text-slate-500">권한</dt><dd class="col-span-2">{{ user.role }}</dd>
+    </dl>
+  </section>
+
+  <section class="bg-slate-800 rounded-xl p-6 space-y-3">
+    <h2 class="text-lg font-semibold text-slate-300">개인정보 (PIPA 열람권)</h2>
+    {% if profile %}
+    <dl class="grid grid-cols-3 gap-y-2 text-sm">
+      <dt class="text-slate-500">이메일</dt>
+      <dd class="col-span-2">{{ profile.email or "—" }}{% if profile.email and profile.email_verified %} <span class="text-emerald-400 text-xs">(인증됨)</span>{% endif %}</dd>
+      <dt class="text-slate-500">Google 연동</dt>
+      <dd class="col-span-2">{{ "연동됨" if profile.google_sub else "연동 안 됨" }}</dd>
+      <dt class="text-slate-500">가입일</dt>
+      <dd class="col-span-2">{{ profile.created_at | kst if profile.created_at else "—" }}</dd>
+      <dt class="text-slate-500">이용약관 동의 일시</dt>
+      <dd class="col-span-2">{{ profile.consent_tos_at | kst if profile.consent_tos_at else "미동의" }}</dd>
+      <dt class="text-slate-500">개인정보처리방침 동의 일시</dt>
+      <dd class="col-span-2">{{ profile.consent_privacy_at | kst if profile.consent_privacy_at else "미동의" }}</dd>
+    </dl>
+    {% else %}
+    <p class="text-slate-500 text-sm">Google 계정으로 연동된 프로필 정보가 없습니다(아이디/비밀번호 계정).</p>
+    {% endif %}
+  </section>
+
+  <section class="bg-slate-800 rounded-xl p-6 space-y-3">
+    <h2 class="text-lg font-semibold text-slate-300">심층분석 쿼터</h2>
+    <p class="text-sm">오늘 사용: <span class="font-medium">{{ used }}</span> / {{ quota }}</p>
+  </section>
+
+  <p class="text-slate-600 text-xs">개인정보 열람·정정·삭제 요청 방법은
+    <a href="/privacy" class="text-indigo-400 hover:text-indigo-300">개인정보처리방침</a>을 확인해주세요.</p>
+</div>
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}이용약관 - Hermes Web UI{% endblock %}
+{% block content %}
+<div class="max-w-3xl mx-auto space-y-6 text-sm leading-relaxed text-slate-300">
+  <h1 class="text-2xl font-bold text-slate-100">이용약관</h1>
+  <p class="text-slate-500">시행일: 2026-07-28</p>
+
+  <section>
+    <h2 class="text-lg font-semibold text-slate-100 mb-2">제1조 (목적)</h2>
+    <p>이 약관은 {{ settings.operator_legal_name | setting }}(이하 "운영자")가 제공하는
+    Hermes Web UI(이하 "서비스")의 이용조건 및 절차, 운영자와 이용자의 권리·의무 및 책임사항을
+    규정함을 목적으로 합니다.</p>
+  </section>
+
+  <section>
+    <h2 class="text-lg font-semibold text-slate-100 mb-2">제2조 (서비스의 내용)</h2>
+    <p>서비스는 다음 기능을 제공합니다.</p>
+    <ul class="list-disc list-inside mt-2 space-y-1">
+      <li>국내(금융감독원 전자공시시스템, DART) 및 해외(미국 SEC EDGAR) 상장기업의 공시 기반 재무정보 조회·요약</li>
+      <li>해운·조선 산업 뉴스 브리핑 열람</li>
+      <li>서비스 이용 이력 관리(최근 조회 종목, 심층분석 일일 쿼터 등)</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2 class="text-lg font-semibold text-slate-100 mb-2">제3조 (재무정보의 성격 및 면책)</h2>
+    <p>서비스가 제공하는 재무 데이터는 금융감독원 전자공시시스템(DART) 및 미국 증권거래위원회(SEC EDGAR)에
+    공시된 자료를 기초로 자동 추출·가공한 것입니다. 운영자는 공시 자료의 정확성·최신성을 위해 노력하나,
+    공시 원문과의 불일치, 외부 API 지연·오류, 자동 파싱 오차 등으로 인한 부정확성이 있을 수 있습니다.</p>
+    <p class="mt-2 font-medium text-slate-100">서비스는 「자본시장과 금융투자업에 관한 법률」상 투자자문업 또는
+    투자일임업에 해당하지 않으며, 서비스가 제공하는 어떠한 정보·수치·점수도 투자 권유·추천·자문에 해당하지
+    않습니다. 서비스 내 정보를 이용한 투자 판단 및 그 결과에 대한 최종 책임은 전적으로 이용자 본인에게
+    있습니다.</p>
+  </section>
+
+  <section>
+    <h2 class="text-lg font-semibold text-slate-100 mb-2">제4조 (계정 및 로그인)</h2>
+    <p>서비스는 아이디/비밀번호 로그인과 Google 계정을 통한 로그인(OAuth 2.0)을 함께 제공할 수 있습니다.
+    Google 계정으로 로그인하는 경우, 이용자는 최초 로그인 시점에 이 약관 및
+    <a href="/privacy" class="text-indigo-400 hover:text-indigo-300">개인정보처리방침</a>에 동의한 것으로
+    간주되며, 그 동의 시각은 서비스 내부에 기록됩니다.</p>
+  </section>
+
+  <section>
+    <h2 class="text-lg font-semibold text-slate-100 mb-2">제5조 (이용자의 의무)</h2>
+    <ul class="list-disc list-inside space-y-1">
+      <li>계정 정보(비밀번호, 세션 쿠키 등)를 제3자에게 제공하거나 공유하지 않습니다.</li>
+      <li>서비스를 자동화된 방법(크롤링, 비정상적으로 과도한 API 호출 등)으로 이용하지 않습니다.</li>
+      <li>서비스 내 정보를 상업적 목적으로 재배포하지 않습니다.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2 class="text-lg font-semibold text-slate-100 mb-2">제6조 (서비스의 변경·중단)</h2>
+    <p>운영자는 운영상·기술상 필요에 따라 서비스의 전부 또는 일부를 변경하거나 중단할 수 있으며, 이 경우
+    사전에 공지합니다. 다만 긴급한 보안 조치 등 불가피한 사유가 있는 경우 사후에 공지할 수 있습니다.</p>
+  </section>
+
+  <section>
+    <h2 class="text-lg font-semibold text-slate-100 mb-2">제7조 (문의처)</h2>
+    <p>서비스 이용 관련 문의: {{ settings.operator_contact | setting }}</p>
+  </section>
+</div>
+{% endblock %}

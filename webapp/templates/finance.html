@@ -1,0 +1,600 @@
+{% extends "base.html" %}
+{% block title %}재무분석 - Hermes Web UI{% endblock %}
+{% block content %}
+{% set munit = data.money_unit or '억원' %}
+{% set psunit = '원' if (data.company.currency in [none, 'KRW']) else data.company.currency %}
+<div class="max-w-7xl mx-auto flex flex-col md:flex-row gap-6">
+
+  <!-- 최근 조회 목록 — 클릭 시 재검색 없이 캐시된 데이터를 바로 표시(시각·순서는
+       그대로 고정). 목록의 시각·정렬은 분석 버튼으로 실제 새 데이터를 가져온
+       경우(fetched_at 갱신)에만 바뀐다 — 캐시 히트는 건드리지 않는다. KST 표시. -->
+  <aside class="w-full md:w-64 md:shrink-0 md:sticky md:top-4 md:self-start">
+    <div class="bg-slate-800 rounded-xl p-3">
+      <h3 class="text-sm font-semibold text-slate-300 px-1 mb-2">최근 조회</h3>
+      <div class="space-y-1 max-h-[70vh] overflow-y-auto">
+        {% for r in recent %}
+        <a href="/finance/{{ r.market }}/{{ r.ticker }}"
+           class="block rounded-lg px-3 py-2 text-sm transition {% if r.market == market and r.ticker == ticker %}bg-indigo-600/30 border border-indigo-600/50{% else %}hover:bg-slate-700{% endif %}">
+          <div class="font-medium text-slate-100 truncate">{{ r.name or r.ticker }}</div>
+          <div class="text-xs text-slate-400 flex items-center justify-between gap-2">
+            <span>{{ '국내' if r.market == 'kr' else '해외' }}</span>
+            <span class="whitespace-nowrap">{{ r.fetched_at|kst }}</span>
+          </div>
+        </a>
+        {% else %}
+        <p class="text-xs text-slate-500 px-1 py-2">아직 조회된 종목이 없습니다.</p>
+        {% endfor %}
+      </div>
+    </div>
+  </aside>
+
+  <div class="flex-1 min-w-0 space-y-6">
+
+  <!-- 입력창 -->
+  <form method="post" action="/finance/analyze" class="flex flex-wrap items-end gap-3 bg-slate-800 rounded-xl p-4">
+    <input type="hidden" name="csrf_token" value="{{ user.csrf_token }}">
+    <div class="flex-1 min-w-[220px] relative">
+      <label class="block text-sm text-slate-400 mb-1">회사명 또는 티커 / 종목코드</label>
+      <input type="text" id="qInput" name="q" value="{{ query or '' }}" autofocus autocomplete="off"
+             placeholder="예: 삼성전자 / 005930 / AAPL / Tesla"
+             class="w-full rounded bg-slate-700 border border-slate-600 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+      <div id="qSuggest" class="hidden absolute z-10 mt-1 w-full bg-slate-700 border border-slate-600 rounded-lg shadow-lg max-h-72 overflow-y-auto"></div>
+    </div>
+    {% if user.role == 'admin' %}
+    <label class="flex items-center gap-2 text-sm text-slate-400 select-none"
+           title="DART·EDGAR에 없는 종목을 AI가 웹에서 직접 조사합니다(수 분 소요·비용 발생). 체크하지 않으면 무료 소스로만 조회합니다. 관리자에게만 노출됩니다 — 일반 사용자의 실수·오타로 인한 과금(건당 약 $1.1)을 막기 위함.">
+      <input type="checkbox" name="deep" value="1"
+             class="rounded bg-slate-700 border-slate-600 text-indigo-500 focus:ring-indigo-500">
+      심층 분석 허용
+    </label>
+    {% endif %}
+    <div>
+      <label class="block text-sm text-slate-400 mb-1">시장</label>
+      <select id="marketSelect" name="market" class="rounded bg-slate-700 border border-slate-600 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        <option value="auto" {% if market=='auto' %}selected{% endif %}>자동 감지</option>
+        <option value="kr" {% if market=='kr' %}selected{% endif %}>국내 (KOSPI/KOSDAQ)</option>
+        <option value="us" {% if market=='us' %}selected{% endif %}>해외 (US)</option>
+      </select>
+    </div>
+    <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 transition rounded px-5 py-2 font-medium">분석</button>
+  </form>
+  <script>
+    (function(){
+      const input = document.getElementById('qInput');
+      const box = document.getElementById('qSuggest');
+      const marketSel = document.getElementById('marketSelect');
+      let timer = null;
+      let items = [];
+      let activeIdx = -1;
+      let autoMarket = false;  // true면 직전 '국내' 지정이 자동완성 선택으로 인한 것(사용자가 직접 고른 게 아님)
+
+      function render() {
+        if (!items.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+        box.innerHTML = items.map((it, i) => {
+          const sub = it.name_kr || it.eng_name || '';
+          const badge = it.market === 'us'
+            ? '<span class="text-[10px] ml-2 px-1.5 py-0.5 rounded bg-indigo-900/60 text-indigo-300">해외</span>'
+            : '<span class="text-[10px] ml-2 px-1.5 py-0.5 rounded bg-emerald-900/60 text-emerald-300">국내</span>';
+          return `
+          <div data-idx="${i}" class="suggest-item px-3 py-2 text-sm cursor-pointer hover:bg-slate-600 ${i===activeIdx?'bg-slate-600':''}">
+            <span class="text-slate-100">${it.name}</span>
+            <span class="text-slate-400 text-xs ml-2">${it.code}</span>
+            ${sub ? `<span class="text-slate-500 text-xs ml-2">${sub}</span>` : ''}
+            ${badge}
+          </div>`;
+        }).join('');
+        box.classList.remove('hidden');
+        box.querySelectorAll('.suggest-item').forEach(el => {
+          el.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            select(items[parseInt(el.dataset.idx, 10)]);
+          });
+        });
+      }
+
+      function select(it) {
+        // 해외 종목은 티커(예: AAPL)로 채워야 이후 분석 제출 시 EDGAR가 정확히
+        // 매칭한다(한글명·영문 정식명은 검색엔 쓰지만 EDGAR 매칭 키가 아님).
+        // 국내는 기존과 동일하게 정확한 한글 정식명으로 채운다.
+        input.value = (it.market === 'us') ? it.code : it.name;
+        marketSel.value = it.market || 'kr';  // 선택한 종목의 실제 시장으로 확정
+        autoMarket = true;
+        items = [];
+        activeIdx = -1;
+        box.classList.add('hidden');
+      }
+
+      async function search(q) {
+        try {
+          const r = await fetch('/finance/search?q=' + encodeURIComponent(q));
+          const j = await r.json();
+          items = j.results || [];
+          activeIdx = -1;
+          render();
+        } catch (e) { /* 검색 실패는 조용히 무시 — 자유 입력은 계속 가능 */ }
+      }
+
+      input.addEventListener('input', () => {
+        // 자동완성 선택으로 시장(국내/해외)이 세팅된 뒤 사용자가 다시 타이핑을
+        // 시작하면(=다른 종목을 찾는 중일 수 있음) 시장 선택을 자동감지로 되돌린다.
+        // 그렇지 않으면 예를 들어 국내 종목을 고른 뒤 이어서 해외 종목명을 입력해도
+        // '국내'로 고정된 채 남아 엉뚱한 경로로 조회돼 실패한다(실사고 사례: 리노공업
+        // 선택 후 'OOCL' 입력 시 market=kr로 그대로 제출되어 DART 조회 실패).
+        if (autoMarket) { marketSel.value = 'auto'; autoMarket = false; }
+        clearTimeout(timer);
+        const q = input.value.trim();
+        if (q.length < 1) { items = []; box.classList.add('hidden'); return; }
+        timer = setTimeout(() => search(q), 200);
+      });
+
+      marketSel.addEventListener('change', () => { autoMarket = false; });  // 사용자의 수동 선택은 존중
+
+      input.addEventListener('keydown', (e) => {
+        if (box.classList.contains('hidden') || !items.length) return;
+        if (e.key === 'ArrowDown') { e.preventDefault(); activeIdx = Math.min(activeIdx + 1, items.length - 1); render(); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); activeIdx = Math.max(activeIdx - 1, 0); render(); }
+        else if (e.key === 'Enter' && activeIdx >= 0) { e.preventDefault(); select(items[activeIdx]); }
+        else if (e.key === 'Escape') { box.classList.add('hidden'); }
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!box.contains(e.target) && e.target !== input) box.classList.add('hidden');
+      });
+    })();
+  </script>
+
+  {% if job and job.status in ('queued','running') %}
+  <div id="jobStatus" class="bg-indigo-900/40 border border-indigo-700 text-indigo-100 text-sm rounded-lg px-4 py-3 flex items-center gap-3">
+    <span class="w-3 h-3 rounded-full bg-indigo-400 animate-pulse"></span>
+    <span>'{{ job.query }}' 분석을 진행 중입니다 — 완료되면 자동으로 표시됩니다.</span>
+  </div>
+  <script>
+    (function(){
+      const jobId = {{ job.id }};
+      const t = setInterval(async () => {
+        try {
+          const r = await fetch('/finance/status/' + jobId);
+          const j = await r.json();
+          if (j.status === 'done' || j.status === 'error') { clearInterval(t); location.reload(); }
+        } catch(e) {}
+      }, 5000);
+    })();
+  </script>
+  {% elif data.note %}
+  <div class="bg-amber-900/40 border border-amber-700 text-amber-200 text-sm rounded-lg px-4 py-3">{{ data.note }}</div>
+  {% endif %}
+
+  {% if job and job.status == 'done' %}
+  <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-800 rounded-xl p-4">
+    <div>
+      <p class="text-sm text-slate-300">분석 완료 — 값이 표·그래프에 반영되었습니다.</p>
+      {% if data.company.market %}<p class="text-slate-500 text-xs">시장: {{ data.company.market }}</p>{% endif %}
+    </div>
+    {% if job.xlsx_path and ticker %}
+    <a href="/finance/download/{{ market }}/{{ ticker }}" class="text-sm bg-emerald-700 hover:bg-emerald-600 transition rounded px-4 py-2 font-medium">xlsx 다운로드 &#8595;</a>
+    {% endif %}
+  </div>
+  {% if job.summary %}
+  <div class="bg-slate-800 rounded-xl p-4">
+    <h3 class="text-sm font-semibold text-slate-300 mb-2">요약</h3>
+    <p class="text-slate-300 text-sm whitespace-pre-wrap">{{ job.summary }}</p>
+  </div>
+  {% endif %}
+  {% endif %}
+
+  <!-- 회사 헤더 -->
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+    <div class="bg-slate-800 rounded-xl p-4">
+      <p class="text-slate-400 text-xs mb-1">종목</p>
+      <p class="text-lg font-bold">{{ data.company.name or '—' }}</p>
+      <p class="text-slate-500 text-xs">{{ data.company.ticker or '' }}{% if data.company.market %} · {{ data.company.market }}{% endif %}</p>
+    </div>
+    <div class="bg-slate-800 rounded-xl p-4">
+      <p class="text-slate-400 text-xs mb-1">현재가</p>
+      <p class="text-lg font-bold">{{ data.company.price|num if data.company.price is not none else '—' }}</p>
+    </div>
+    <div class="bg-slate-800 rounded-xl p-4">
+      <p class="text-slate-400 text-xs mb-1">시가총액</p>
+      <p class="text-lg font-bold">{{ data.company.market_cap or '—' }}</p>
+    </div>
+    <div class="bg-slate-800 rounded-xl p-4">
+      <p class="text-slate-400 text-xs mb-1">기준일</p>
+      <p class="text-lg font-bold">{{ data.company.as_of or '—' }}</p>
+    </div>
+  </div>
+
+  <!-- 핵심요약 타일 -->
+  <div class="bg-slate-800 rounded-xl p-4">
+    <h3 class="text-sm font-semibold text-slate-300 mb-3">
+      핵심 요약 {% if data.years %}<span class="text-slate-500 font-normal">({{ data.years[-1] }})</span>{% endif %}
+    </h3>
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      {% for row in summary_rows %}
+      {% set val = summary.get(row.key) %}
+      <div class="bg-slate-700/40 rounded-lg p-3">
+        <p class="text-slate-400 text-xs">{{ row.label }}</p>
+        {% if row.key == 'score_signal' %}
+          <p class="text-lg font-bold {% if val=='매력적' %}text-emerald-400{% elif val=='주의' %}text-rose-400{% else %}text-amber-400{% endif %}">
+            {{ val or '—' }}
+          </p>
+        {% elif row.key == 'rule_of_40' and summary.get('rule_of_40_note') %}
+          {# 금융업 등 업종 특성상 Rule of 40 자체를 안 보여주는 경우 — 단순 '—'(데이터 없음)와
+             구분되도록 "업종제외"로 명시하고, 좁은 타일이라 전체 사유는 title 툴팁으로만 노출 #}
+          <p class="text-lg font-bold text-slate-500 cursor-help" title="{{ summary.get('rule_of_40_note') }}">
+            업종제외
+          </p>
+        {% else %}
+          <p class="text-lg font-bold tabular-nums">
+            {{ val|num if val is not none else '—' }}
+            <span class="text-slate-500 text-xs font-normal">{{ munit if row.money else psunit if row.per_share else row.unit }}</span>
+          </p>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+    <!-- 연간 매출·영업이익·순이익 -->
+  <div class="bg-slate-800 rounded-xl p-4">
+    <h3 class="text-sm font-semibold text-slate-300 mb-3">매출액 · 영업이익 · 순이익 (연간)</h3>
+    <canvas id="chartRevenue" height="180"></canvas>
+  </div>
+  <div class="bg-slate-800 rounded-xl p-4 overflow-x-auto">
+    <h3 class="text-sm font-semibold text-slate-300 mb-3">연간 재무</h3>
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="text-slate-400 border-b border-slate-700">
+          <th class="text-left py-2 pr-4 font-medium">지표</th>
+          {% for y in data.years %}<th class="text-right py-2 px-3 font-medium">{{ y }}</th>{% endfor %}
+          {% if not data.years %}<th class="text-right py-2 px-3 text-slate-600 font-normal">데이터 없음</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in annual_rows %}
+        <tr class="border-b border-slate-700/50">
+          <td class="py-2 pr-4 text-slate-300">{{ row.label }} <span class="text-slate-600 text-xs">{{ munit if row.money else psunit if row.per_share else row.unit }}</span></td>
+          {% set vals = data.annual.get(row.key, []) %}
+          {% for y in data.years %}
+            <td class="text-right py-2 px-3 tabular-nums">{{ vals[loop.index0]|num if vals|length > loop.index0 and vals[loop.index0] is not none else '—' }}</td>
+          {% endfor %}
+          {% if not data.years %}<td class="text-right py-2 px-3 text-slate-600">—</td>{% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- 연간 현금흐름 (OCF·ICF·CapEx·CFF·FCF 통합) -->
+  <div class="bg-slate-800 rounded-xl p-4">
+    <h3 class="text-sm font-semibold text-slate-300 mb-3">현금흐름 — 영업 · 투자 · CapEx · 재무 · 잉여 (연간)</h3>
+    <canvas id="chartCashflow" height="180"></canvas>
+  </div>
+  <div class="bg-slate-800 rounded-xl p-4 overflow-x-auto">
+    <h3 class="text-sm font-semibold text-slate-300 mb-3">현금흐름</h3>
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="text-slate-400 border-b border-slate-700">
+          <th class="text-left py-2 pr-4 font-medium">지표</th>
+          {% for y in data.years %}<th class="text-right py-2 px-3 font-medium">{{ y }}</th>{% endfor %}
+          {% if not data.years %}<th class="text-right py-2 px-3 text-slate-600 font-normal">데이터 없음</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in cashflow_rows %}
+        <tr class="border-b border-slate-700/50">
+          <td class="py-2 pr-4 text-slate-300">{{ row.label }} <span class="text-slate-600 text-xs">{{ munit if row.money else psunit if row.per_share else row.unit }}</span></td>
+          {% set vals = data.cashflow.get(row.key, []) %}
+          {% for y in data.years %}
+            {% set raw = vals[loop.index0] if vals|length > loop.index0 else none %}
+            {% set v = (raw * -1) if (row.key == 'capex' and raw is not none) else raw %}
+            <td class="text-right py-2 px-3 tabular-nums">{{ v|num if v is not none else '—' }}</td>
+          {% endfor %}
+          {% if not data.years %}<td class="text-right py-2 px-3 text-slate-600">—</td>{% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- 분기 매출·영업이익·순이익 -->
+  <div class="bg-slate-800 rounded-xl p-4">
+    <h3 class="text-sm font-semibold text-slate-300 mb-3">매출 · 영업이익 · 순이익 (최근 12분기)</h3>
+    <canvas id="chartQuarterly" height="140"></canvas>
+  </div>
+  <div class="bg-slate-800 rounded-xl p-4 overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="text-slate-400 border-b border-slate-700">
+          <th class="text-left py-2 pr-4 font-medium">지표</th>
+          {% for q in data.quarters %}<th class="text-right py-2 px-2 font-medium whitespace-nowrap">{{ q }}</th>{% endfor %}
+          {% if not data.quarters %}<th class="text-right py-2 px-3 text-slate-600 font-normal">데이터 없음</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in quarterly_rows %}
+        <tr class="border-b border-slate-700/50">
+          <td class="py-2 pr-4 text-slate-300 whitespace-nowrap">{{ row.label }} <span class="text-slate-600 text-xs">{{ munit if row.money else psunit if row.per_share else row.unit }}</span></td>
+          {% set vals = data.quarterly.get(row.key, []) %}
+          {% for q in data.quarters %}
+            <td class="text-right py-2 px-2 tabular-nums">{{ vals[loop.index0]|num if vals|length > loop.index0 and vals[loop.index0] is not none else '—' }}</td>
+          {% endfor %}
+          {% if not data.quarters %}<td class="text-right py-2 px-3 text-slate-600">—</td>{% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- 분기 현금흐름 (OCF·ICF·CapEx·CFF·FCF 통합) -->
+  <div class="bg-slate-800 rounded-xl p-4">
+    <h3 class="text-sm font-semibold text-slate-300 mb-3">현금흐름 — 영업 · 투자 · CapEx · 재무 · 잉여 (분기)</h3>
+    <canvas id="chartQuarterlyCF" height="140"></canvas>
+  </div>
+  <div class="bg-slate-800 rounded-xl p-4 overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="text-slate-400 border-b border-slate-700">
+          <th class="text-left py-2 pr-4 font-medium">지표</th>
+          {% for q in data.quarters %}<th class="text-right py-2 px-2 font-medium whitespace-nowrap">{{ q }}</th>{% endfor %}
+          {% if not data.quarters %}<th class="text-right py-2 px-3 text-slate-600 font-normal">데이터 없음</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in quarterly_cf_rows %}
+        <tr class="border-b border-slate-700/50">
+          <td class="py-2 pr-4 text-slate-300 whitespace-nowrap">{{ row.label }} <span class="text-slate-600 text-xs">{{ munit if row.money else psunit if row.per_share else row.unit }}</span></td>
+          {% set vals = data.quarterly_cashflow.get(row.key, []) %}
+          {% for q in data.quarters %}
+            {% set raw = vals[loop.index0] if vals|length > loop.index0 else none %}
+            {% set v = (raw * -1) if (row.key == 'capex' and raw is not none) else raw %}
+            <td class="text-right py-2 px-2 tabular-nums">{{ v|num if v is not none else '—' }}</td>
+          {% endfor %}
+          {% if not data.quarters %}<td class="text-right py-2 px-3 text-slate-600">—</td>{% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+<!-- 배당 -->
+  <div class="bg-slate-800 rounded-xl p-4">
+    <h3 class="text-sm font-semibold text-slate-300 mb-3">배당 (주당 현금배당금 · 배당성향)</h3>
+    <canvas id="chartDividend" height="140"></canvas>
+  </div>
+
+  <!-- 자사주 매입·소각·매각 (막대) + 보유잔고(선, 막대 위 오버랩) -->
+  <div class="bg-slate-800 rounded-xl p-4">
+    <h3 class="text-sm font-semibold text-slate-300 mb-3">자사주 매입·소각·매각 (주) · 보유 잔고</h3>
+    <canvas id="chartTreasury" height="140"></canvas>
+  </div>
+
+  <!-- 주주환원 표 -->
+  <div class="bg-slate-800 rounded-xl p-4 overflow-x-auto">
+    <h3 class="text-sm font-semibold text-slate-300 mb-3">주주환원 상세</h3>
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="text-slate-400 border-b border-slate-700">
+          <th class="text-left py-2 pr-4 font-medium">항목</th>
+          {% for y in data.years %}<th class="text-right py-2 px-3 font-medium">{{ y }}</th>{% endfor %}
+          {% if not data.years %}<th class="text-right py-2 px-3 text-slate-600 font-normal">데이터 없음</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in shareholder_rows %}
+        <tr class="border-b border-slate-700/50">
+          <td class="py-2 pr-4 text-slate-300">{{ row.label }} <span class="text-slate-600 text-xs">{{ munit if row.money else psunit if row.per_share else row.unit }}</span></td>
+          {% if row.key == 'dps' %}{% set vals = data.dividends.get('dps', []) %}
+          {% elif row.key == 'total_return_pct' %}{% set vals = data.treasury.get('total_return_pct', []) %}
+          {% else %}{% set vals = data.treasury.get(row.key, []) %}{% endif %}
+          {% for y in data.years %}
+            <td class="text-right py-2 px-3 tabular-nums">{{ vals[loop.index0]|num if vals|length > loop.index0 and vals[loop.index0] is not none else '—' }}</td>
+          {% endfor %}
+          {% if not data.years %}<td class="text-right py-2 px-3 text-slate-600">—</td>{% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="text-slate-600 text-xs mt-2">총주주환원율은 과거 연도 시가총액을 알 수 없어 최근연도만 계산합니다.</p>
+  </div>
+
+  <!-- 밸류에이션 -->
+  <div class="bg-slate-800 rounded-xl p-4">
+    <h3 class="text-sm font-semibold text-slate-300 mb-3">밸류에이션</h3>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      {% for row in valuation_rows %}
+      <div class="bg-slate-700/40 rounded-lg p-3">
+        <p class="text-slate-400 text-xs">{{ row.label }}</p>
+        <p class="text-lg font-bold tabular-nums">
+          {{ data.valuation.get(row.key)|num if data.valuation.get(row.key) is not none else '—' }}
+          <span class="text-slate-500 text-xs font-normal">{{ munit if row.money else psunit if row.per_share else row.unit }}</span>
+        </p>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- 투자 스코어카드 -->
+  <div class="bg-slate-800 rounded-xl p-4 overflow-x-auto">
+    <div class="flex items-center justify-between mb-3">
+      <h3 class="text-sm font-semibold text-slate-300">투자 스코어카드 <span class="text-slate-500 font-normal">(5축, 각 0~2점 / 총 10점)</span></h3>
+      {% if data.score.signal %}
+      <span class="text-sm font-bold px-3 py-1 rounded-full
+        {% if data.score.signal=='매력적' %}bg-emerald-900/50 text-emerald-400
+        {% elif data.score.signal=='주의' %}bg-rose-900/50 text-rose-400
+        {% else %}bg-amber-900/50 text-amber-400{% endif %}">
+        {{ data.score.signal }} ({{ data.score.total }}/10)
+      </span>
+      {% endif %}
+    </div>
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="text-slate-400 border-b border-slate-700">
+          <th class="text-left py-2 pr-4 font-medium">평가축</th>
+          <th class="text-right py-2 px-3 font-medium">값</th>
+          <th class="text-right py-2 px-3 font-medium">점수</th>
+          <th class="text-left py-2 pl-3 font-medium">기준</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for axis in data.score.axes %}
+        <tr class="border-b border-slate-700/50">
+          <td class="py-2 pr-4 text-slate-300">{{ axis.label }}</td>
+          <td class="text-right py-2 px-3 tabular-nums">{{ axis.value|num if axis.value is not none else '—' }}</td>
+          <td class="text-right py-2 px-3 tabular-nums font-bold
+            {% if axis.score == 2 %}text-emerald-400{% elif axis.score == 1 %}text-amber-400{% elif axis.score == 0 %}text-rose-400{% else %}text-slate-600{% endif %}">
+            {{ axis.score if axis.score is not none else '—' }}
+          </td>
+          <td class="py-2 pl-3 text-slate-500 text-xs">{{ axis.criteria }}</td>
+        </tr>
+        {% endfor %}
+        {% if not data.score.axes %}
+        <tr><td colspan="4" class="py-3 text-center text-slate-600">데이터 없음</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+    {% set r40 = data.score.get('rule_of_40') if data.score else none %}
+    {% set r40_note = data.score.get('rule_of_40_note') if data.score else none %}
+    {% if r40 is not none or r40_note %}
+    <div class="mt-3 pt-3 border-t border-slate-700 flex items-center justify-between text-sm">
+      <span class="text-slate-400">Rule of 40 <span class="text-slate-600 text-xs">(매출증가율 + FCF마진, 참고용·배점 미포함)</span></span>
+      {% if r40_note %}
+      {# 값이 없는 게 아니라 업종 특성상 의도적으로 미제공한다는 걸 구분해서 보여준다
+         (단순 '—'로 감추면 "데이터 없음"과 "이 업종엔 원래 안 맞는 지표"를 구분 못 함) #}
+      <span class="text-slate-500 text-xs cursor-help" title="{{ r40_note }}">금융업 미적용</span>
+      {% else %}
+      <span class="font-bold {{ 'text-emerald-400' if r40 >= 40 else 'text-slate-300' }}">{{ r40|num }}%</span>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+
+  {% if data.sources %}
+  <div class="bg-slate-800 rounded-xl p-4">
+    <h3 class="text-sm font-semibold text-slate-300 mb-2">출처</h3>
+    <ul class="text-slate-400 text-xs space-y-1">
+      {% for s in data.sources %}<li>· {{ s }}</li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  <p class="text-slate-600 text-xs">투자 권유가 아닌 정보 분석입니다. 수치는 취득 시점 기준이며 오차가 있을 수 있습니다.</p>
+  </div>
+</div>
+
+<script src="/static/chart.umd.min.js?v={{ asset_v }}"></script>
+<script>
+  const F = {{ chart_json | safe }};
+  const THEME = {
+    indigo: '#6366f1', emerald: '#34d399', amber: '#fbbf24', rose: '#fb7185',
+    violet: '#a78bfa', sky: '#38bdf8',
+    grid: 'rgba(148,163,184,0.12)', text: '#94a3b8'
+  };
+  Chart.defaults.color = THEME.text;
+  Chart.defaults.font.family = 'ui-sans-serif, system-ui, sans-serif';
+  const MUNIT = F.money_unit || '억원';
+  const PSUNIT = F.per_share_unit || '원';
+
+  function moneyOpts() {
+    return {
+      responsive: true,
+      plugins: { legend: { labels: { boxWidth: 12, font: { size: 11 } } } },
+      scales: {
+        x: { grid: { color: THEME.grid } },
+        y: { grid: { color: THEME.grid }, title: { display: true, text: '단위: ' + MUNIT } }
+      }
+    };
+  }
+
+  function neg(arr) {  // CapEx는 지출(현금 유출)이므로 표·그래프 모두 음수로 표시
+    return (arr || []).map(v => (v === null || v === undefined) ? null : -v);
+  }
+
+  function mkBar(id, labels, datasets) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    new Chart(el, { type: 'bar', data: { labels: labels, datasets: datasets }, options: moneyOpts() });
+  }
+
+  mkBar('chartRevenue', F.years, [
+    { label: '매출액', data: F.annual.revenue, backgroundColor: THEME.indigo, borderRadius: 4 },
+    { label: '영업이익', data: F.annual.operating_income, backgroundColor: THEME.emerald, borderRadius: 4 },
+    { label: '순이익', data: F.annual.net_income, backgroundColor: THEME.sky, borderRadius: 4 },
+  ]);
+  mkBar('chartCashflow', F.years, [
+    { label: 'OCF(영업)', data: (F.cashflow||{}).ocf, backgroundColor: THEME.indigo, borderRadius: 4 },
+    { label: 'ICF(투자)', data: (F.cashflow||{}).icf, backgroundColor: THEME.rose, borderRadius: 4 },
+    { label: 'CapEx', data: neg((F.cashflow||{}).capex), backgroundColor: THEME.violet, borderRadius: 4 },
+    { label: 'CFF(재무)', data: (F.cashflow||{}).fin_cf, backgroundColor: THEME.amber, borderRadius: 4 },
+    { label: 'FCF(잉여)', data: (F.cashflow||{}).fcf, backgroundColor: THEME.emerald, borderRadius: 4 },
+  ]);
+  mkBar('chartQuarterly', F.quarters, [
+    { label: '매출액', data: F.quarterly.revenue, backgroundColor: THEME.indigo, borderRadius: 4 },
+    { label: '영업이익', data: F.quarterly.operating_income, backgroundColor: THEME.emerald, borderRadius: 4 },
+    { label: '순이익', data: F.quarterly.net_income, backgroundColor: THEME.sky, borderRadius: 4 },
+  ]);
+  mkBar('chartQuarterlyCF', F.quarters, [
+    { label: 'OCF(영업)', data: (F.quarterly_cashflow||{}).ocf, backgroundColor: THEME.indigo, borderRadius: 4 },
+    { label: 'ICF(투자)', data: (F.quarterly_cashflow||{}).icf, backgroundColor: THEME.rose, borderRadius: 4 },
+    { label: 'CapEx', data: neg((F.quarterly_cashflow||{}).capex), backgroundColor: THEME.violet, borderRadius: 4 },
+    { label: 'CFF(재무)', data: (F.quarterly_cashflow||{}).fin_cf, backgroundColor: THEME.amber, borderRadius: 4 },
+    { label: 'FCF(잉여)', data: (F.quarterly_cashflow||{}).fcf, backgroundColor: THEME.emerald, borderRadius: 4 },
+  ]);
+
+  // 배당: DPS(막대, 좌축) + 배당성향(선, 우축)
+  (function(){
+    const el = document.getElementById('chartDividend');
+    if (!el) return;
+    const div = F.dividends || {};
+    new Chart(el, {
+      data: {
+        labels: F.years,
+        datasets: [
+          { type: 'bar', label: '주당배당금(' + PSUNIT + ')', data: div.dps || [], backgroundColor: THEME.indigo, borderRadius: 4, yAxisID: 'y', order: 2 },
+          { type: 'line', label: '배당성향(%)', data: div.payout || [], borderColor: THEME.amber, backgroundColor: THEME.amber,
+            borderWidth: 3, pointRadius: 5, pointHoverRadius: 6, pointBackgroundColor: THEME.amber,
+            pointBorderColor: '#1e293b', pointBorderWidth: 2, tension: 0.3, yAxisID: 'y1', order: 1 },
+        ]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { labels: { boxWidth: 12, font: { size: 11 } } } },
+        scales: {
+          x: { grid: { color: THEME.grid } },
+          y: { position: 'left', grid: { color: THEME.grid }, title: { display: true, text: PSUNIT } },
+          y1: { position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: '%' } }
+        }
+      }
+    });
+  })();
+
+  // 자사주: 매입/소각/매각(막대, 좌축, 당해 수량) + 보유잔고(선, 우축, 기말 누적) —
+  // 선이 항상 막대 위에 겹쳐 보이도록 order로 z순서 고정(배당차트와 동일 기법).
+  (function(){
+    const el = document.getElementById('chartTreasury');
+    if (!el) return;
+    const t = F.treasury || {};
+    new Chart(el, {
+      data: {
+        labels: F.years,
+        datasets: [
+          { type: 'bar', label: '매입(주)', data: t.acquired_qty || [], backgroundColor: THEME.indigo, borderRadius: 4, yAxisID: 'y', order: 3 },
+          { type: 'bar', label: '소각(주)', data: t.retired_qty || [], backgroundColor: THEME.rose, borderRadius: 4, yAxisID: 'y', order: 3 },
+          { type: 'bar', label: '매각(주)', data: t.disposed_qty || [], backgroundColor: THEME.emerald, borderRadius: 4, yAxisID: 'y', order: 3 },
+          { type: 'line', label: '보유잔고(주, 기말)', data: t.treasury_shares || [], borderColor: THEME.amber, backgroundColor: THEME.amber,
+            borderWidth: 3, pointRadius: 5, pointHoverRadius: 6, pointBackgroundColor: THEME.amber,
+            pointBorderColor: '#1e293b', pointBorderWidth: 2, tension: 0.3, yAxisID: 'y1', order: 1 },
+        ]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { labels: { boxWidth: 12, font: { size: 11 } } } },
+        scales: {
+          x: { grid: { color: THEME.grid } },
+          y: { position: 'left', grid: { color: THEME.grid }, title: { display: true, text: '주(당해 매입·소각·매각)' } },
+          y1: { position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: '주(기말 보유잔고)' } }
+        }
+      }
+    });
+  })();
+</script>
+{% endblock %}

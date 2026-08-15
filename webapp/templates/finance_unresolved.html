@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}종목을 찾지 못했습니다{% endblock %}
+{% block content %}
+<div class="max-w-3xl mx-auto space-y-4">
+  <div class="bg-slate-800 rounded-xl p-5">
+    <h2 class="text-lg font-semibold text-slate-100 mb-2">
+      '{{ query }}' — 무료 데이터 소스에서 찾지 못했습니다
+    </h2>
+    <p class="text-sm text-slate-400 leading-relaxed">
+      국내는 DART, 해외는 SEC EDGAR에서 바로 조회합니다(무료·수초). 이 종목은 두 곳 모두에
+      없어, 이대로 진행하면 AI가 웹을 직접 조사하는 <strong class="text-slate-200">심층 분석</strong>
+      경로로 넘어갑니다 — 수 분이 걸리고 비용이 발생합니다.
+      먼저 아래 후보 중에 찾으시는 종목이 있는지 확인해 주세요(오타인 경우가 많습니다).
+    </p>
+  </div>
+
+  {% if kr_hits or us_hits %}
+  <div class="bg-slate-800 rounded-xl p-5">
+    <h3 class="text-sm font-semibold text-slate-300 mb-3">비슷한 종목</h3>
+    <div class="flex flex-wrap gap-2">
+      {% for it in kr_hits %}
+      <a href="/finance/kr/{{ it.code }}"
+         class="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-sm">
+        <span class="text-slate-100">{{ it.name }}</span>
+        <span class="text-slate-500 text-xs ml-1">국내 · {{ it.code }}</span>
+      </a>
+      {% endfor %}
+      {% for it in us_hits %}
+      <a href="/finance/us/{{ it.code }}"
+         class="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-sm">
+        <span class="text-slate-100">{{ it.code }}</span>
+        <span class="text-slate-500 text-xs ml-1">해외 · {{ it.name_kr or it.eng_name }}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+  {% else %}
+  <div class="bg-slate-800 rounded-xl p-5 text-sm text-slate-400">
+    비슷한 이름의 상장 종목을 찾지 못했습니다.
+  </div>
+  {% endif %}
+
+  {% if user.role == 'admin' %}
+  <div class="bg-slate-800 rounded-xl p-5">
+    <h3 class="text-sm font-semibold text-slate-300 mb-3">그래도 심층 분석을 실행</h3>
+    <p class="text-sm text-slate-400 mb-3">
+      홍콩·일본 상장사처럼 DART/EDGAR에 없는 기업이라면 아래로 진행하세요.
+      AI가 웹에서 직접 조사합니다(수 분 소요, 비용 발생).
+    </p>
+    <form method="post" action="/finance/analyze" class="flex items-center gap-3">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf_token }}">
+      <input type="hidden" name="q" value="{{ query }}">
+      <input type="hidden" name="market" value="us">
+      <input type="hidden" name="deep" value="1">
+      <button type="submit"
+              class="rounded bg-amber-600 hover:bg-amber-500 px-4 py-2 text-sm font-medium text-white">
+        심층 분석 실행
+      </button>
+      <a href="/finance" class="text-sm text-slate-400 hover:text-slate-200">돌아가기</a>
+    </form>
+  </div>
+  {% else %}
+  <div class="bg-slate-800 rounded-xl p-5">
+    <p class="text-sm text-slate-400">
+      이 종목은 무료 데이터 소스에 없어 추가 조사가 필요합니다. 관리자에게 문의해주세요.
+    </p>
+    <a href="/finance" class="text-sm text-indigo-400 hover:text-indigo-300">돌아가기</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

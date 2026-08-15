@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}개인정보처리방침 - Hermes Web UI{% endblock %}
+{% block content %}
+<div class="max-w-3xl mx-auto space-y-6 text-sm leading-relaxed text-slate-300">
+  <h1 class="text-2xl font-bold text-slate-100">개인정보처리방침</h1>
+  <p class="text-slate-500">시행일: 2026-07-28</p>
+
+  <section>
+    <h2 class="text-lg font-semibold text-slate-100 mb-2">1. 수집하는 개인정보 항목</h2>
+    <ul class="list-disc list-inside space-y-1">
+      <li>아이디/비밀번호 로그인 시: 아이디, 비밀번호(암호화되어 저장되며 운영자도 원문을 볼 수 없음)</li>
+      <li>Google 계정 로그인 시: 이메일 주소, 이름, 프로필 사진 URL, Google 계정 고유 식별자(sub)</li>
+      <li>서비스 이용 기록: 접속 IP, 접속 일시, 조회한 종목/페이지, 로그인 성공·실패 이력, 심층분석 요청 이력</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2 class="text-lg font-semibold text-slate-100 mb-2">2. 수집 목적</h2>
+    <ul class="list-disc list-inside space-y-1">
+      <li>회원 식별 및 로그인 인증</li>
+      <li>서비스 부정이용 방지 및 보안 사고 조사(접속 로그, 감사 로그)</li>
+      <li>심층분석 등 사용량 기반 기능의 일일 쿼터 관리</li>
+      <li>서비스 개선을 위한 이용 통계 분석</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2 class="text-lg font-semibold text-slate-100 mb-2">3. 보유 및 이용 기간</h2>
+    <p>회원 탈퇴 시 또는 파기 요청 시까지 보유하며, 다음 예외를 둡니다.</p>
+    <ul class="list-disc list-inside space-y-1">
+      <li>로그인 세션: 발급 후 최대 14일(자동 만료)</li>
+      <li>감사 로그(접속·인증 기록): 보안 사고 조사 목적상 회원 탈퇴 이후에도 합리적 기간 동안 별도
+      보관할 수 있습니다. 다만 이 경우에도 이메일 등 식별 가능한 프로필 정보(customer.profiles)는
+      아래 6항의 파기 절차에 따라 삭제됩니다.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2 class="text-lg font-semibold text-slate-100 mb-2">4. 제3자 제공</h2>
+    <p>운영자는 이용자의 개인정보를 원칙적으로 외부에 제공하지 않습니다. 다만 법령에 특별한 규정이 있거나
+    수사기관이 법령에 정해진 절차와 방법에 따라 요구하는 경우는 예외로 합니다. Google 로그인 기능은
+    Google LLC의 OAuth 2.0 인증 서비스를 이용하며, 이 과정에서 이메일·이름·프로필 사진 정보가
+    이용자의 동의(Google 계정 로그인 시 Google이 표시하는 동의 화면)에 따라 Google로부터 운영자에게
+    전달됩니다(제3자 제공이 아니라 수집 경로에 해당).</p>
+  </section>
+
+  <section>
+    <h2 class="text-lg font-semibold text-slate-100 mb-2">5. 이용자의 권리와 행사 방법</h2>
+    <p>이용자는 개인정보보호법에 따라 언제든지 자신의 개인정보에 대해 다음 권리를 행사할 수 있습니다.</p>
+    <ul class="list-disc list-inside space-y-1">
+      <li>열람: 로그인 후 <a href="/me" class="text-indigo-400 hover:text-indigo-300">내 정보</a> 페이지에서
+      본인이 제공한 정보와 동의 일시를 직접 확인할 수 있습니다.</li>
+      <li>정정·삭제·처리정지: 아래 7항의 문의처를 통해 요청하실 수 있습니다.</li>
+    </ul>
+    <p class="mt-2">권리 행사는 서면, 전화, 이메일 등을 통해 요청하실 수 있으며, 운영자는 요청받은 날로부터
+    지체 없이 필요한 조치를 취합니다.</p>
+  </section>
+
+  <section>
+    <h2 class="text-lg font-semibold text-slate-100 mb-2">6. 개인정보의 파기 절차 및 방법</h2>
+    <p>보유 기간이 경과하거나 처리 목적이 달성된 개인정보는 지체 없이 파기합니다. 전자적 파일 형태의 정보는
+    복구가 불가능한 방법으로 삭제하며, 데이터베이스에서는 해당 레코드를 완전히 삭제합니다. 이용자가
+    삭제(파기)를 요청하는 경우, 보안 감사 목적에 필요한 최소한의 계정 식별 기록을 제외한 이메일·이름·
+    프로필 사진 등 개인정보(customer.profiles 테이블의 행)는 즉시 삭제 처리됩니다.</p>
+  </section>
+
+  <section>
+    <h2 class="text-lg font-semibold text-slate-100 mb-2">7. 개인정보 보호책임자</h2>
+    <p>성명: {{ settings.privacy_officer_name | setting }}</p>
+    <p>연락처: {{ settings.privacy_officer_contact | setting }}</p>
+  </section>
+
+  <section>
+    <h2 class="text-lg font-semibold text-slate-100 mb-2">8. 사업자 정보</h2>
+    <p>운영자 법적 명칭(상호): {{ settings.business_name | setting }}</p>
+    <p>사업자등록번호: {{ settings.business_reg_no | setting }}</p>
+    <p>주소: {{ settings.business_address | setting }}</p>
+  </section>
+</div>
+{% endblock %}

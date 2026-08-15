@@ -1,0 +1,25 @@
+# Replace example.com with your own domain before deploying.
+example.com {
+	encode zstd gzip
+
+	reverse_proxy 127.0.0.1:8100
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		Permissions-Policy "geolocation=(), microphone=(), camera=()"
+	}
+
+	# Phase 6: 정적 자산(/static/*)은 파일명이 아니라 쿼리스트링(?v=...)으로
+	# 캐시버스팅한다(main.py의 asset_v 참고) — 그래서 내용이 바뀌면 URL 자체가
+	# 바뀌므로, 1년(immutable)짜리 긴 캐시를 안전하게 걸 수 있다. HTML 응답에는
+	# 절대 이 헤더를 걸면 안 된다(로그인 상태·대시보드 데이터 등이 변할 수 있는
+	# 페이지가 브라우저에 통째로 고정 캐시되면 안 되므로) — 그래서 @static
+	# matcher로 /static/* 경로에만 좁혀서 적용한다. 위 header 블록(HSTS/CSP 등)은
+	# 모든 응답에 그대로 유지되고, 이 블록은 /static/*에 한해 헤더를 "추가"한다.
+	@static path /static/*
+	header @static Cache-Control "public, max-age=31536000, immutable"
+}

@@ -14,7 +14,10 @@
 set -euo pipefail
 
 DB_NAME="webui"
-BACKUP_DIR="/home/ubuntu/backups"
+# manage.py preflight가 "최근 백업이 있는가"를 같은 위치에서 확인한다 — 그쪽도
+# FINLENS_BACKUP_DIR을 보고 같은 기본값을 쓰므로, 바꿀 때는 두 프로세스가 같은
+# 값을 받도록 환경변수 하나만 설정하면 된다(한쪽만 바꾸면 preflight가 오판한다).
+BACKUP_DIR="${FINLENS_BACKUP_DIR:-${HOME}/backups}"
 DATE_STR="$(date +%Y%m%d)"
 OUT_FILE="${BACKUP_DIR}/webui_${DATE_STR}.sql.gz"
 RETENTION_DAYS=14

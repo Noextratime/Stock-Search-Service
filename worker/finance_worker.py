@@ -22,19 +22,25 @@ import psutil
 import psycopg2
 import psycopg2.extras
 
-sys.path.insert(0, "/opt/webui/app")
+# 앱 모듈(finance_*, paths)이 설치된 위치. 이 한 줄만은 paths.py를 쓸 수 없다 —
+# paths.py 자체가 여기 얹은 경로에 있기 때문(닭과 달걀). 그래서 paths.app_dir()과
+# 동일한 환경변수·기본값을 여기서 직접 읽는다.
+sys.path.insert(0, os.environ.get("FINLENS_APP_DIR", "").strip() or "/opt/webui/app")
+import paths  # noqa: E402
 import finance_parse  # noqa: E402
 import finance_dart  # noqa: E402
 import finance_edgar  # noqa: E402
 
 DSN = "dbname=webui user=ubuntu"
-HERMES = "/home/ubuntu/.hermes/hermes-agent/venv/bin/hermes"
-HERMES_PY = "/home/ubuntu/.hermes/hermes-agent/venv/bin/python"
+# 아래 경로는 전부 환경변수로 오버라이드 가능(paths.py). 미설정 시 기본값은
+# 기존 배포와 동일하게 해석되므로 동작은 달라지지 않는다.
+HERMES = str(paths.agent_bin())
+HERMES_PY = str(paths.agent_python())
 SKILL_KR = "korea-stock-financial-analysis"
 SKILL_US = "global-stock-financial-analysis"
-RECALC_KR = f"/home/ubuntu/.hermes/skills/custom/{SKILL_KR}/scripts/recalc.py"
+RECALC_KR = str(paths.skills_dir() / SKILL_KR / "scripts" / "recalc.py")
 SONNET = "global.anthropic.claude-sonnet-4-5-20250929-v1:0"
-BASE = Path("/home/ubuntu/webui_finance")
+BASE = paths.data_dir()
 WORK = BASE / "work"
 OUT = BASE / "out"
 POLL_SEC = 5
@@ -106,7 +112,7 @@ def _kill_process_tree(pid, reason=""):
             pass
 
 
-GLOBAL_TEMPLATE = "/home/ubuntu/.hermes/skills/custom/global-stock-financial-analysis/assets"
+GLOBAL_TEMPLATE = str(paths.skills_dir() / SKILL_US / "assets")
 
 
 def _template_placeholder(tpl_path):
@@ -159,7 +165,10 @@ def run_hermes_us(query, workdir, job_id=None, requested_by=None):
     cmd = [HERMES, "-z", prompt, "--skills", SKILL_US, "--yolo",
            "-m", SONNET, "--provider", "bedrock"]
     env = dict(os.environ)
-    env["HOME"] = "/home/ubuntu"
+    # 에이전트가 자기 설정 디렉터리(~/.hermes)를 찾으려면 HOME이 필요하다.
+    # systemd가 이미 HOME을 넘겨주지만, cron·수동 실행처럼 HOME이 비어 있거나
+    # 다른 값인 경로에서도 같은 홈을 보도록 여기서 명시적으로 고정한다.
+    env["HOME"] = str(paths.home())
     log(f"run US (Sonnet): {query} (cwd={workdir})")
 
     proc = subprocess.Popen(cmd, cwd=str(workdir), env=env,

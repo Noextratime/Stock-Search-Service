@@ -15,16 +15,17 @@ google_enabled() == False를 반환한다 — 자격증명이 아직 없는 laun
 """
 import os
 import secrets
-from pathlib import Path
 from urllib.parse import urlencode
 
 import requests
 
+import paths
 from base_url import get_base_url
 
-# finance_dart.ENV_FILE과 동일 경로 — webui.service는 ProtectHome=read-only라
-# 이 파일에 쓸 수는 없지만 읽기는 가능하다(finance_dart._load_key()와 같은 패턴).
-ENV_FILE = Path("/home/ubuntu/webui_finance/.env")
+# finance_dart.ENV_FILE과 동일 경로(둘 다 paths.env_file()) — webui.service는
+# ProtectHome=read-only라 이 파일에 쓸 수는 없지만 읽기는 가능하다
+# (finance_dart._load_key()와 같은 패턴).
+ENV_FILE = paths.env_file()
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"

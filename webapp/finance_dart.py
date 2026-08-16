@@ -1,7 +1,8 @@
 """국내 상장기업 재무 데이터 — DART OpenAPI 직접 취득 (LLM 미사용).
 
-무료 키(opendart.fss.or.kr)를 /home/ubuntu/webui_finance/.env 의
-DART_API_KEY 에서 읽는다. 값 지어냄 불가능 — 법정 공시 수치를 그대로 매핑.
+무료 키(opendart.fss.or.kr)를 DART_API_KEY 환경변수에서 읽고, 없으면
+설정 파일(paths.env_file())의 같은 키에서 읽는다. 값 지어냄 불가능 —
+법정 공시 수치를 그대로 매핑.
 
 취득: 회사명/6자리코드 → corp_code(CORPCODE.xml 캐시) →
       fnlttSinglAcntAll(연결/별도, 사업보고서=11011) 5개년 → 손익/재무상태/현금흐름 →
@@ -21,11 +22,14 @@ from pathlib import Path
 
 import requests
 
-BASE = Path("/home/ubuntu/webui_finance")
+import paths
+
+# 경로는 환경변수(FINLENS_DATA_DIR 등)로 오버라이드 가능 — paths.py 참고.
+BASE = paths.data_dir()
 CORP_CACHE = BASE / "corpcode.xml"
 LISTED_INDEX_CACHE = BASE / "listed_corps.json"
 KIND_CACHE = BASE / "kind_listed.json"
-ENV_FILE = BASE / ".env"
+ENV_FILE = paths.env_file()
 DART = "https://opendart.fss.or.kr/api"
 KIND_URL = "http://kind.krx.co.kr/corpgeneral/corpList.do"
 
@@ -1464,7 +1468,7 @@ def build(query, market="kr"):
     웹 경로(캐시 적용)는 finance_worker.py가 resolve_corp + get_cached + build_for를 사용한다."""
     key = _load_key()
     if not key:
-        raise RuntimeError("DART_API_KEY가 설정되지 않았습니다 (/home/ubuntu/webui_finance/.env).")
+        raise RuntimeError(f"DART_API_KEY가 설정되지 않았습니다 (환경변수 또는 {ENV_FILE}).")
     corp_code, corp_name, stock_code = resolve_corp(query, key)
     if not corp_code:
         raise RuntimeError(f"'{query}' 종목을 DART에서 찾지 못했습니다.")

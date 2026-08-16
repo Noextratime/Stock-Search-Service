@@ -17,10 +17,11 @@ from pathlib import Path
 
 import requests
 
+import paths
 from finance_dart import _score_card, compute_rule_of_40  # 스코어카드·Rule of 40 로직 재사용(시장 무관)
 from finance_names_kr import US_NAME_KR  # 나스닥·NYSE 주요 종목 한글명 큐레이션
 
-BASE = Path("/home/ubuntu/webui_finance")
+BASE = paths.data_dir()  # 환경변수 FINLENS_DATA_DIR로 오버라이드 가능(paths.py)
 TICKERS_CACHE = BASE / "sec_tickers.json"
 US_LISTED_CACHE = BASE / "us_listed.json"
 # SEC의 fair-access 정책(https://www.sec.gov/os/webmaster-faq#developers)은

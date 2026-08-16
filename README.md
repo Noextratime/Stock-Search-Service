@@ -38,7 +38,7 @@ tempting to cheat in a different way:
 
 ```
                     ┌─────────┐
-   browser  ───────▶│  Caddy  │  TLS termination, security headers,
+   browser  ──────▶│  Caddy  │  TLS termination, security headers,
                     └────┬────┘  reverse proxy
                          │ 127.0.0.1
                          ▼
@@ -49,7 +49,7 @@ tempting to cheat in a different way:
                          │ enqueues a job, then polls for the result
                          ▼
                   ┌──────────────┐        ┌────────────┐
-                  │  PostgreSQL  │◀──────▶│   worker   │  separate process,
+                  │  PostgreSQL  │◀─────▶│   worker   │  separate process,
                   │  (job queue  │  polls │ (worker/)  │  fetches DART/EDGAR,
                   │  + cache)    │  queue │            │  writes cache + xlsx
                   └──────────────┘        └────────────┘
@@ -138,6 +138,31 @@ for local development.
 | `AWS_REGION` / `AWS_DEFAULT_REGION` | No | `ap-northeast-2` | AWS region for the SES API call. |
 | `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | No | none | Standard AWS credentials for boto3/SES. Only needed if you want outbound email. |
 
+#### Filesystem layout
+
+Every path the app touches is resolved through [`webapp/paths.py`](webapp/paths.py),
+and every default is relative to the home directory of the account running the
+service. **If your layout matches the defaults below, you don't need to set any
+of these.** Set `FINLENS_HOME` alone to relocate everything at once, or an
+individual variable to move just one path. The shell scripts in `worker/` read
+the same variables with the same defaults.
+
+| Variable | Default if unset | What it points at |
+|---|---|---|
+| `FINLENS_HOME` | home dir of the service account | Base for every default below. |
+| `FINLENS_APP_DIR` | `/opt/webui/app` | Where `webapp/` is installed. The worker and audit scripts add it to `sys.path`; `rebuild_css.sh` scans its `templates/`. |
+| `FINLENS_DATA_DIR` | `$FINLENS_HOME/webui_finance` | Runtime data: DART/SEC caches, the worker's `work/` and `out/`, healthcheck state and logs. Must be writable by the worker. |
+| `FINLENS_ENV_FILE` | `$FINLENS_DATA_DIR/.env` | Fallback secrets file, read only when a key isn't in the process environment. `manage.py setsecret` writes here. |
+| `FINLENS_BACKUP_DIR` | `$FINLENS_HOME/backups` | Where `backup_db.sh` writes dumps and `manage.py preflight` looks for a recent one — both must see the same value. |
+| `FINLENS_PYTHON_BIN` | `/usr/bin/python3` | Interpreter used to run `ses_send.py` as a subprocess. |
+| `FINLENS_MAIL_TOOLS_DIR` | `$FINLENS_HOME/pipelines` | Directory holding `ses_send.py` and its `.env`. |
+| `FINLENS_SES_SCRIPT` | `$FINLENS_MAIL_TOOLS_DIR/ses_send.py` | The send script. This repo ships one at `mailer/ses_send.py` — point this at it. |
+| `FINLENS_MAIL_ENV_FILE` | `$FINLENS_MAIL_TOOLS_DIR/.env` | File holding `SES_FROM_EMAIL` / `EMAIL_RECIPIENTS`. Optional if you set those directly in the environment. |
+| `FINLENS_AWS_ENV_FILE` | `$FINLENS_AGENT_DIR/.env` | File holding AWS credentials. Only the three `AWS_*` keys are read from it; anything else in the file is never passed to the subprocess. |
+| `FINLENS_AGENT_DIR` | `$FINLENS_HOME/.hermes` | Root of the external agent toolchain (see [Scope and limitations](#scope-and-limitations)). |
+| `FINLENS_AGENT_BIN` / `FINLENS_AGENT_PYTHON` | `$FINLENS_AGENT_DIR/hermes-agent/venv/bin/{hermes,python}` | Agent CLI and its interpreter. |
+| `FINLENS_SKILLS_DIR` | `$FINLENS_AGENT_DIR/skills/custom` | One subdirectory per skill; the worker loads `recalc.py` and the xlsx template from here. |
+
 ### systemd + Caddy
 
 Copy the unit files from `deploy/systemd/` to `/etc/systemd/system/`, adjust
@@ -176,8 +201,8 @@ Read this before you deploy it anywhere that matters.
   (login, signup, password reset, `/terms`, `/privacy`). If you're comparing
   against an older internal copy of this codebase, that's the diff.
 - **The LLM research fallback in `worker/finance_worker.py` depends on an
-  external agent/skill toolchain** (paths under `/home/ubuntu/.hermes/` in
-  the code) that is not part of this repository. The DART and EDGAR paths —
+  external agent/skill toolchain** (located via `FINLENS_AGENT_DIR`, default
+  `~/.hermes`) that is not part of this repository. The DART and EDGAR paths —
   which cover the overwhelming majority of lookups — are fully
   self-contained and need nothing beyond this repo and your API keys; only
   the opt-in "deep analysis" fallback for companies absent from both needs
@@ -193,6 +218,10 @@ Read this before you deploy it anywhere that matters.
 - **This is a snapshot, not an actively maintained upstream.** It's
   published as a working reference at a point in time — don't expect issue
   triage, PR review, or ongoing releases.
+- **The original deployment ran on an AWS instance, with the service exposed
+  through a website account set up for it.** That infrastructure and account
+  setup is not part of this repository — reproducing this deployment on AWS
+  (or any other host) requires separate setup work of your own.
 
 ## License
 

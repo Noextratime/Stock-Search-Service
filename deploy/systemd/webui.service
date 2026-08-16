@@ -1,3 +1,15 @@
+# Adjust User=/Group= and the /opt/webui paths below to match your install.
+#
+# The app resolves its data/secrets paths through webapp/paths.py, whose
+# defaults are relative to the home directory of User=. A matching layout needs
+# no FINLENS_* variables; to override, add `EnvironmentFile=` pointing at your
+# filled-in copy of deploy/env/app.env.example.
+#
+# Note ProtectHome=read-only below: the app only ever reads from the data
+# directory (the worker is what writes there), so this stays compatible with
+# the home-relative defaults. If you move the data directory somewhere the app
+# must write to, add a matching ReadWritePaths= line.
+
 [Unit]
 Description=Hermes Web UI (FastAPI)
 After=network.target postgresql@17-main.service

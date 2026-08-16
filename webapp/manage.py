@@ -10,6 +10,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import paths
 from db import get_cursor
 from security import hash_password
 import settings as site_settings
@@ -340,7 +341,10 @@ def cmd_showinfo(args):
 # "값"을 담지 않는다(과제 제약: "Never print secret values"). DATA_GO_KR_KEY 같은
 # 항목도 SET/MISSING 여부만 보고하지 실제 키 문자열은 어디에도 노출하지 않는다.
 
-BACKUP_DIR = "/home/ubuntu/backups"
+# backup_db.sh와 반드시 같은 값이어야 한다 — 그쪽도 FINLENS_BACKUP_DIR을 보고
+# 같은 기본값($HOME/backups)을 쓴다. 한쪽만 바꾸면 백업은 정상인데 preflight가
+# "백업 파일이 하나도 없음"으로 오판한다.
+BACKUP_DIR = str(paths.backup_dir())
 _APP_DIR = Path(__file__).resolve().parent
 _STATIC_FILES = ["tailwind.min.css", "chart.umd.min.js"]
 _BACKUP_MAX_AGE_HOURS = 48

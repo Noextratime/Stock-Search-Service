@@ -16,8 +16,10 @@
  13) 현금흐름 정합성: OCF+ICF+CFF+FX(환율변동효과) ≈ Δ기말현금 (±5%, 분모는 |Δ현금|·|OCF| 중 큰 쪽; FX 없으면 0취급+명시)
  14) 분기 ICF/CFF 4개 합 ≈ 해당 연간 (±3%)
 """
-import sys, json, traceback
-sys.path.insert(0, "/opt/webui/app")
+import os, sys, json, traceback
+# 앱 모듈 설치 위치 — paths.app_dir()과 같은 환경변수·기본값을 쓴다(paths.py가
+# 바로 이 경로 안에 있어 여기서는 아직 import할 수 없으므로 직접 읽는다).
+sys.path.insert(0, os.environ.get("FINLENS_APP_DIR", "").strip() or "/opt/webui/app")
 import finance_dart, finance_edgar
 
 TOL = 0.15

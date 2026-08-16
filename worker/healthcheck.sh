@@ -4,8 +4,8 @@
 # 왜 필요한가: 지금까지 webui.service/finance-worker.service/caddy/postgresql 중
 # 하나가 새벽에 죽어도 알아챌 방법이 전혀 없었다 — 다음날 누가 우연히 사이트를
 # 열어볼 때까지 장애가 방치된다. 이 스크립트는 10분마다(cron) 4가지를 점검하고,
-# 문제가 있으면 기존 해운 뉴스 브리핑 파이프라인이 이미 쓰고 있는 알림 경로
-# (AWS SES, /home/ubuntu/pipelines/ses_send.py)를 그대로 재사용해 이메일을 보낸다.
+# 문제가 있으면 기존 브리핑 파이프라인이 이미 쓰고 있는 알림 경로
+# (AWS SES, ${SES_SCRIPT})를 그대로 재사용해 이메일을 보낸다.
 # 새 알림 채널을 발명하지 않는 이유: 이미 검증된 발신 경로(SES 발신자 인증,
 # AWS 자격증명 로드 방식)가 있는데 또 다른 방식(예: 별도 SMTP, 별도 봇 토큰)을
 # 만들면 그 자체가 새로운 장애 지점이자 유지보수 부담이 된다.
@@ -29,12 +29,18 @@ set -uo pipefail
 # 없으므로 실제 공개 URL을 그대로 점검한다.
 HEALTHZ_URL="${HEALTHCHECK_URL_OVERRIDE:-http://localhost:8000/healthz}"
 
-WORK_DIR="/home/ubuntu/webui_finance"
+# 경로는 전부 환경변수로 오버라이드 가능하며, 기본값은 파이썬 쪽 paths.py와
+# 정확히 같다(FINLENS_DATA_DIR=paths.data_dir(), FINLENS_MAIL_TOOLS_DIR=
+# paths.mail_tools_dir(), ...). 두 언어에서 같은 위치를 가리켜야 하므로
+# 기본값을 바꿀 때는 반드시 양쪽을 함께 고칠 것.
+WORK_DIR="${FINLENS_DATA_DIR:-${HOME}/webui_finance}"
 STATE_FILE="${HEALTHCHECK_STATE_FILE:-${WORK_DIR}/.health_state}"
 LOG_FILE="${WORK_DIR}/healthcheck.log"
-PIPE_DIR="/home/ubuntu/pipelines"
-SES_SCRIPT="${PIPE_DIR}/ses_send.py"
-HERMES_ENV="/home/ubuntu/.hermes/.env"
+MAIL_TOOLS_DIR="${FINLENS_MAIL_TOOLS_DIR:-${HOME}/pipelines}"
+SES_SCRIPT="${FINLENS_SES_SCRIPT:-${MAIL_TOOLS_DIR}/ses_send.py}"
+MAIL_ENV="${FINLENS_MAIL_ENV_FILE:-${MAIL_TOOLS_DIR}/.env}"
+AWS_ENV="${FINLENS_AWS_ENV_FILE:-${FINLENS_AGENT_DIR:-${HOME}/.hermes}/.env}"
+PYTHON_BIN="${FINLENS_PYTHON_BIN:-/usr/bin/python3}"
 
 ts() { date -u +"%Y-%m-%dT%H:%M:%SZ"; }
 kst_now() { date -u -d '+9 hours' +"%Y-%m-%d %H:%M KST"; }
@@ -92,22 +98,22 @@ mkdir -p "$WORK_DIR"
   done
 } >> "$LOG_FILE"
 
-# 알림 발송 — maritime_briefing.sh와 동일한 방식으로 AWS 자격증명(hermes-bedrock
-# 유저, ~/.hermes/.env)과 SES 발신/수신 설정(pipelines/.env)을 로드해 ses_send.py를
-# 그대로 호출한다. 시크릿 값 자체는 이 스크립트 어디에도 하드코딩하지 않는다 —
-# 항상 같은 두 파일에서 그때그때 읽는다.
+# 알림 발송 — 기존 브리핑 스크립트와 동일한 방식으로 AWS 자격증명($AWS_ENV)과
+# SES 발신/수신 설정($MAIL_ENV)을 로드해 ses_send.py를 그대로 호출한다.
+# 시크릿 값 자체는 이 스크립트 어디에도 하드코딩하지 않는다 — 항상 같은 두
+# 파일에서 그때그때 읽고, 그 파일의 "위치"조차 환경변수로 바꿀 수 있다.
 send_alert() {
   local subject="$1"
   local body="$2"
   local sent_ok=0
 
-  if [ -f "$HERMES_ENV" ] && [ -f "${PIPE_DIR}/.env" ] && [ -f "$SES_SCRIPT" ]; then
+  if [ -f "$AWS_ENV" ] && [ -f "$MAIL_ENV" ] && [ -f "$SES_SCRIPT" ]; then
     (
       set -a
-      eval "$(grep -E '^AWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY|DEFAULT_REGION)=' "$HERMES_ENV")"
-      . "${PIPE_DIR}/.env"
+      eval "$(grep -E '^AWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY|DEFAULT_REGION)=' "$AWS_ENV")"
+      . "$MAIL_ENV"
       set +a
-      printf '%s\n' "$body" | /usr/bin/python3 "$SES_SCRIPT" --subject "$subject"
+      printf '%s\n' "$body" | "$PYTHON_BIN" "$SES_SCRIPT" --subject "$subject"
     ) >> "$LOG_FILE" 2>&1
     if [ $? -eq 0 ]; then
       sent_ok=1

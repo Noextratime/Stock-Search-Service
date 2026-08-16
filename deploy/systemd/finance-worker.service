@@ -1,3 +1,11 @@
+# Adjust User=/Group= and the three absolute paths below to match your install.
+#
+# The worker resolves everything else (data dir, secrets file, agent toolchain)
+# through webapp/paths.py, whose defaults are relative to the home directory of
+# User=. So a matching layout needs no FINLENS_* variables at all; to override,
+# add `EnvironmentFile=` pointing at your filled-in copy of
+# deploy/env/app.env.example, or individual `Environment=FINLENS_...=` lines.
+
 [Unit]
 Description=Hermes Web UI - Finance Analysis Worker
 After=network.target postgresql@17-main.service
@@ -8,6 +16,9 @@ User=ubuntu
 Group=ubuntu
 WorkingDirectory=/home/ubuntu/webui_finance
 Environment=PYTHONUNBUFFERED=1
+# HOME is what the path defaults are relative to. systemd derives it from User=,
+# but it is set explicitly here because the agent toolchain in the deep-analysis
+# fallback also needs it.
 Environment=HOME=/home/ubuntu
 ExecStart=/opt/webui/venv/bin/python /home/ubuntu/webui_finance/finance_worker.py
 Restart=always

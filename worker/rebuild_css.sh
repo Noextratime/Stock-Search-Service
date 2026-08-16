@@ -15,7 +15,8 @@
 set -euo pipefail
 
 VER="v3.4.17"
-APP="/opt/webui/app"
+# 앱(webapp/) 설치 위치 — 파이썬 쪽 paths.app_dir()과 같은 환경변수·기본값.
+APP="${FINLENS_APP_DIR:-/opt/webui/app}"
 BIN="$(mktemp -d)/tailwindcss"
 
 echo "[1/4] Tailwind CLI(standalone) 내려받는 중 ${VER}..."

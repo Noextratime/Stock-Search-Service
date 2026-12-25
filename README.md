@@ -1,3 +1,18 @@
+# NoExtraTime
+
+**NoExtraTime** ([https://noextratime.kr](https://noextratime.kr)) is a KR/US financial statement analysis service. The live finance app is at [https://noextratime.kr/finance](https://noextratime.kr/finance).
+
+It is built on official disclosures (**DART OpenAPI** and **SEC EDGAR**) and powered by Python, FastAPI, PostgreSQL 17, and AI agents (Grok Bot / Grok Build).
+
+- **Live service:** [https://noextratime.kr/finance](https://noextratime.kr/finance) — `2,040+` cached stocks (KR `1,197` · US `843`)
+- **Public snapshot:** This MIT-licensed repository is the August 2026 public snapshot (`Stock-Search-Service`). The actively updated production codebase is private.
+- **Build-in-public updates:** [https://x.com/No_Extra_Time](https://x.com/No_Extra_Time)
+- **Roadmap:** Expanding toward an X-integrated fintech platform.
+
+The original FinLens documentation for this snapshot follows.
+
+---
+
 # FinLens
 
 A small self-hosted web service that pulls Korean (KOSPI/KOSDAQ) and US
